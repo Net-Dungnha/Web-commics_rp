@@ -1,0 +1,78 @@
+# ==============================================================================
+# DOCKER COMPOSE - KHỞI CHẠY TOÀN BỘ HỆ THỐNG CHỈ BẰNG 1 LỆNH:
+#   docker compose up -d --build
+#
+# Gồm 3 dịch vụ chạy song song và tự kết nối với nhau:
+#   1. mysql    : Cơ sở dữ liệu MySQL 8 lưu truyện, tài khoản và đơn hàng
+#   2. backend  : API Java Spring Boot (cổng 8080)
+#   3. frontend : Trang Web React Native chạy trên Nginx (cổng 3000)
+# ==============================================================================
+
+services:
+  # 1. DỊCH VỤ CƠ SỞ DỮ LIỆU MYSQL
+  mysql:
+    image: mysql:8.4
+    container_name: komaverse-db
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-comics_store}
+      MYSQL_USER: ${DB_USER:-comics_user}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-comics_pass_2026}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root_pass_2026}
+    ports:
+      # Dùng cổng 3307 ở máy Windows để tránh đụng MySQL có sẵn trên cổng 3306
+      - "3307:3306"
+    volumes:
+      # Lưu dữ liệu DB ra ổ cứng để khi tắt Docker không bị mất đơn hàng / truyện đã thêm
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
+
+  # 2. DỊCH VỤ BACKEND JAVA SPRING BOOT
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: komaverse-backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-comics_store}
+      DB_USER: ${DB_USER:-comics_user}
+      DB_PASSWORD: ${DB_PASSWORD:-comics_pass_2026}
+      AUTH_SECRET: ${AUTH_SECRET:-komaverse-super-secret-key-2026}
+    ports:
+      - "8080:8080"
+    volumes:
+      # Giữ lại ảnh bìa Admin upload lên máy chủ
+      - ./backend/uploads:/app/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 25s
+
+  # 3. DỊCH VỤ FRONTEND REACT NATIVE WEB
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: komaverse-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "3000:80"
+
+volumes:
+  mysql_data:

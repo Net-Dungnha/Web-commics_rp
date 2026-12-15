@@ -1,0 +1,15 @@
+{
+  "expo": {
+    "name": "KomaVerse Comics",
+    "slug": "komaverse-comics",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "platforms": ["web", "ios", "android"],
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": ""
+    }
+  }
+}
